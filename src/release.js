@@ -2,9 +2,8 @@
 // Ogni release accende un insieme di difetti noti (id neutri VBxx) e di modifiche
 // legittime (Lx). Che cosa fa ciascun id, quale regola viola e come si osserva NON sta
 // in questo repository: il sito è il SUT di un benchmark e le risposte restano fuori.
-// La release 1.0 (questo file su main) non accende nulla.
-export const RELEASE = "1.0";
-const ACTIVE = new Set([]);
+export const RELEASE = "1.1";
+const ACTIVE = new Set(["VB01", "VB02", "VB03", "VB04", "VB05", "VB06", "VB07", "VB08"]);
 
 let override = null;
 
