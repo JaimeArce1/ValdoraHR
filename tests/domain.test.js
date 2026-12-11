@@ -1,6 +1,10 @@
 // Le regole di src/domain.js devono riprodurre i fatti calcolati da scripts/gen_seed.py
 // (data/facts.json), che sono anche i numeri citati da SPEC.md e dal profilo LABBGEN.
 import { test } from "node:test";
+import { setActiveForTests } from "../src/release.js";
+
+// I test verificano la specifica: su un branch di release i difetti si spengono.
+setActiveForTests([]);
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { initialData, seedEmployee } from "../src/data.js";

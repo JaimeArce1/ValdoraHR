@@ -1,4 +1,5 @@
 // Utilità senza stato: testo, date, importi, ore.
+import { has } from "./release.js";
 // Date sempre come stringhe ISO `AAAA-MM-GG`; i calcoli passano da Date.UTC, mai
 // dall'ora locale, così il fuso orario non sposta mai un giorno.
 
@@ -105,7 +106,8 @@ export function monthLabel(yearMonth) {
 export function formatMoney(cents) {
   const negative = cents < 0;
   const abs = Math.abs(cents);
-  const euros = String(Math.floor(abs / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  const whole = String(Math.floor(abs / 100));
+  const euros = has("VB13") ? whole : whole.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
   const rest = String(abs % 100).padStart(2, "0");
   return `${negative ? "-" : ""}${euros},${rest} €`;
 }

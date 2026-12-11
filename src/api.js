@@ -7,6 +7,7 @@ import {
   approvedLeaveOn, descendants, directReports, employee, entitlement, isActive, isCeased, leaveSummary,
   nextLeaveId, nextMatricola, pendingForApprover, workingDays,
 } from "./domain.js";
+import { has } from "./release.js";
 import { addMonths, ageAt, formatItDate, parseHours, parseItDate } from "./util.js";
 
 const REQUIRED = "Campo obbligatorio.";
@@ -71,7 +72,7 @@ function validateEmployee(data, body, current) {
     nome: str(body.nome),
     cognome: str(body.cognome),
     codice_fiscale: current ? current.codice_fiscale : str(body.codice_fiscale).toUpperCase(),
-    email: str(body.email).toLowerCase(),
+    email: has("VB14") ? str(body.email) : str(body.email).toLowerCase(),
     telefono: str(body.telefono),
     reparto: str(body.reparto),
     mansione: str(body.mansione),
@@ -86,7 +87,7 @@ function validateEmployee(data, body, current) {
     if (!v.codice_fiscale) set("field-codice-fiscale", REQUIRED);
     else if (!CF_PATTERN.test(v.codice_fiscale)) set("field-codice-fiscale", "Codice fiscale non valido: 16 caratteri, es. RSSMRA80A01H501U.");
     else {
-      const owner = data.dipendenti.find((e) => e.codice_fiscale === v.codice_fiscale);
+      const owner = data.dipendenti.find((e) => e.codice_fiscale === v.codice_fiscale && !(has("VB06") && isCeased(e)));
       if (owner) set("field-codice-fiscale", `Codice fiscale già presente (${owner.matricola}).`);
     }
   }
@@ -100,7 +101,7 @@ function validateEmployee(data, body, current) {
   else if (!EMAIL_PATTERN.test(v.email)) set("field-email", "Email non valida.");
   else if (!v.email.endsWith("@valdora.example")) set("field-email", "L'email aziendale deve terminare con @valdora.example.");
   else {
-    const owner = data.dipendenti.find((e) => e.email.toLowerCase() === v.email && e.matricola !== current?.matricola);
+    const owner = data.dipendenti.find((e) => (has("VB14") ? e.email : e.email.toLowerCase()) === v.email && e.matricola !== current?.matricola);
     if (owner) set("field-email", `Email già assegnata a ${owner.matricola}.`);
   }
 
@@ -140,7 +141,7 @@ function validateEmployee(data, body, current) {
 
   if (birth && hire) {
     if (ageAt(birth, hire) < 16) set("field-data-nascita", "Il dipendente deve avere almeno 16 anni alla data di assunzione.");
-    else if (v.contratto === "APP" && ageAt(birth, hire) >= 30) set("field-contratto", "L'apprendistato è riservato a chi ha meno di 30 anni all'assunzione.");
+    else if (v.contratto === "APP" && ageAt(birth, hire) >= (has("VB18") ? 31 : 30)) set("field-contratto", "L'apprendistato è riservato a chi ha meno di 30 anni all'assunzione.");
   }
 
   let end = null;
@@ -232,7 +233,7 @@ function terminateEmployee(state, body) {
   current.data_cessazione = date;
   if (isCeased(current)) {
     current.stato = "CESSATO";
-    for (const l of data.ferie) if (l.matricola === current.matricola && l.stato === "IN_ATTESA") l.stato = "ANNULLATA";
+    if (!has("VB12")) for (const l of data.ferie) if (l.matricola === current.matricola && l.stato === "IN_ATTESA") l.stato = "ANNULLATA";
   }
   return ok(`/dipendenti/${current.matricola}`, "Cessazione registrata.");
 }
@@ -270,7 +271,7 @@ function requestLeave(state, body) {
   const days = workingDays(start, end);
   if (days === 0) return general("Il periodo non contiene giorni lavorativi.");
   const overlap = data.ferie
-    .filter((l) => l.matricola === user && ["IN_ATTESA", "APPROVATA"].includes(l.stato) && l.inizio <= end && start <= l.fine)
+    .filter((l) => l.matricola === user && (has("VB11") ? ["IN_ATTESA"] : ["IN_ATTESA", "APPROVATA"]).includes(l.stato) && l.inizio <= end && start <= l.fine)
     .sort((a, b) => (a.inizio < b.inizio ? -1 : a.inizio > b.inizio ? 1 : 0))[0];
   if (overlap) return general(`Il periodo si sovrappone alla richiesta ${overlap.id}.`);
   const available = leaveSummary(data, user).available;

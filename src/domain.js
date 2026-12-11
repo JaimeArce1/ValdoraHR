@@ -1,4 +1,5 @@
 // Regole di business di Valdora HR (SPEC.md). Funzioni pure sul dataset di una sessione.
+import { has } from "./release.js";
 import { addDays, compareText, divRoundHalfUp, normalize, weekday } from "./util.js";
 
 export const TODAY = "2026-11-18";
@@ -7,6 +8,8 @@ export const LEAVE_TO = "2026-12-31";
 export const HIRE_MIN = "1990-01-01";
 export const TERMINATION_MAX = "2027-02-16";
 export const HOLIDAYS = ["2026-01-01", "2026-01-06", "2026-04-06", "2026-04-25", "2026-05-01", "2026-06-02", "2026-08-15", "2026-11-01", "2026-12-08", "2026-12-25", "2026-12-26"];
+/** Festività in vigore nella release. */
+export const holidays = () => (has("VB02") ? HOLIDAYS.filter((d) => d !== "2026-12-08") : HOLIDAYS);
 export const WEEK = ["2026-11-16", "2026-11-17", "2026-11-18", "2026-11-19", "2026-11-20"];
 export const PROCESSED_MONTHS = ["2026-01", "2026-02", "2026-03", "2026-04", "2026-05", "2026-06", "2026-07", "2026-08", "2026-09", "2026-10"];
 export const PAGE_SIZE = 10;
@@ -65,6 +68,11 @@ export function nextMatricola(data) {
 
 // ------------------------------------------------------------------ elenco
 export function searchMatches(e, query) {
+  if (has("VB04")) {
+    const raw = String(query ?? "").trim().toLowerCase();
+    if (!raw) return true;
+    return `${e.nome} ${e.cognome}`.toLowerCase().includes(raw) || `${e.cognome} ${e.nome}`.toLowerCase().includes(raw) || e.matricola.toLowerCase().includes(raw);
+  }
   const q = normalize(query);
   if (!q) return true;
   return normalize(`${e.nome}${e.cognome}`).includes(q) || normalize(`${e.cognome}${e.nome}`).includes(q) || normalize(e.matricola).includes(q);
@@ -80,7 +88,7 @@ export function filterEmployees(data, { q = "", reparto = "", stato = "attivi", 
   });
   const sorters = {
     "cognome-asc": (a, b) => byName(a, b),
-    "cognome-desc": (a, b) => compareText(b.cognome, a.cognome) || byName(a, b),
+    "cognome-desc": (a, b) => compareText(b.cognome, a.cognome) || (has("VB17") ? compareText(b.nome, a.nome) : 0) || byName(a, b),
     "assunzione-asc": (a, b) => (a.data_assunzione < b.data_assunzione ? -1 : a.data_assunzione > b.data_assunzione ? 1 : byName(a, b)),
     "assunzione-desc": (a, b) => (a.data_assunzione > b.data_assunzione ? -1 : a.data_assunzione < b.data_assunzione ? 1 : byName(a, b)),
   };
@@ -91,7 +99,7 @@ export function filterEmployees(data, { q = "", reparto = "", stato = "attivi", 
 export function workingDays(start, end) {
   let days = 0;
   for (let day = start; day <= end; day = addDays(day, 1)) {
-    if (weekday(day) < 5 && !HOLIDAYS.includes(day)) days += 1;
+    if (weekday(day) < 5 && !holidays().includes(day)) days += 1;
   }
   return days;
 }
@@ -107,8 +115,9 @@ export function leaveSummary(data, matricola) {
   const e = employee(data, matricola);
   const own = data.ferie.filter((l) => l.matricola === matricola);
   const used = own.filter((l) => l.stato === "APPROVATA").reduce((sum, l) => sum + l.giorni, 0);
-  const pending = own.filter((l) => l.stato === "IN_ATTESA").reduce((sum, l) => sum + l.giorni, 0);
-  const entitled = e ? e.ferie_spettanti : 0;
+  const pendingStates = has("VB20") ? ["IN_ATTESA", "ANNULLATA"] : ["IN_ATTESA"];
+  const pending = own.filter((l) => pendingStates.includes(l.stato)).reduce((sum, l) => sum + l.giorni, 0);
+  const entitled = !e ? 0 : has("VB09") && e.data_assunzione.startsWith("2026") ? Math.ceil((26 * (12 - Number(e.data_assunzione.slice(5, 7)) + 1)) / 12) : e.ferie_spettanti;
   return { entitled, used, pending, remaining: entitled - used, available: entitled - used - pending };
 }
 
@@ -153,7 +162,7 @@ export function timesheet(data, matricola) {
   // Le ore dei giorni di ferie (8 × percentuale) hanno un decimale: si arrotonda al
   // decimo ogni somma, altrimenti 6,4 + 6,4 + ... resta un numero in virgola mobile.
   const tenth = (x) => Math.round(x * 10) / 10;
-  const expected = tenth((40 * pt) / 100);
+  const expected = tenth(has("VB15") ? 40 : (40 * pt) / 100);
   const total = tenth(days.reduce((sum, d) => sum + (d.hours || 0), 0));
   return { days, expected, total, overtime: tenth(Math.max(0, total - expected)) };
 }
@@ -168,7 +177,7 @@ export function payslip(ral, partTime) {
   const taxable = gross - contributions;
   const low = Math.min(taxable, IRPEF_THRESHOLD);
   const high = Math.max(taxable - IRPEF_THRESHOLD, 0);
-  const tax = divRoundHalfUp(low * 23 + high * 35, 100);
+  const tax = divRoundHalfUp(low * 23 + high * (has("VB01") ? 33 : 35), 100);
   return { gross, contributions, taxable, tax, net: taxable - tax };
 }
 
@@ -197,5 +206,5 @@ export function payslipsFor(seedEmployee) {
 
 /** Costo mensile del personale (SPEC C1): lordi attuali dei dipendenti in stato Attivo. */
 export function monthlyCost(data) {
-  return activeEmployees(data).reduce((sum, e) => sum + payslip(e.ral, e.part_time).gross, 0);
+  return activeEmployees(data).reduce((sum, e) => sum + payslip(e.ral, has("VB10") ? 100 : e.part_time).gross, 0);
 }

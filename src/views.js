@@ -3,11 +3,12 @@
 import { seedEmployee } from "./data.js";
 import { canApprove, canEditEmployees, menu, roleOf } from "./access.js";
 import {
-  CONTRACTS, HOLIDAYS, LEAVE_STATUS, PAGE_SIZE, PART_TIMES, PROCESSED_MONTHS, TODAY,
+  CONTRACTS, holidays, LEAVE_STATUS, PAGE_SIZE, PART_TIMES, PROCESSED_MONTHS, TODAY,
   activeEmployees, allPending, byName, contractLabel, department, directReports, employee, filterEmployees,
   fullName, hoursLabel, isActive, isCeased, leaveSummary, listName, monthlyCost, onLeaveToday,
   payslipsFor, pendingForApprover, statusLabel, timesheet,
 } from "./domain.js";
+import { RELEASE, has } from "./release.js";
 import { esc, formatHours, formatItDate, formatLongDate, formatMoney, monthLabel } from "./util.js";
 
 const t = (id) => `data-testid="${id}"`;
@@ -17,7 +18,8 @@ export function layout({ title, data, user, active, flash, body }) {
   const nav = user
     ? `<nav class="menu" aria-label="Menu principale">${menu(data, user)
         .map((item) => {
-          const label = item.counter ? `${item.label} (${pendingForApprover(data, user).length})` : item.label;
+          const pendingCount = pendingForApprover(data, user).length;
+          const label = item.counter ? `${item.label} (${has("VB07") ? Math.max(0, pendingCount - 1) : pendingCount})` : item.label;
           const current = item.href === active ? ' aria-current="page"' : "";
           return `<a href="${item.href}" ${t(item.id)}${current}>${esc(label)}</a>`;
         })
@@ -42,7 +44,7 @@ export function layout({ title, data, user, active, flash, body }) {
 ${flashBox}
 ${body}
 </main>
-<footer><span ${t("system-date")}>Data di sistema: ${formatLongDate(TODAY)}</span> · Officine Valdora S.r.l. — dati inventati</footer>
+<footer><span ${t("system-date")}>Data di sistema: ${formatLongDate(TODAY)}</span> · Officine Valdora S.r.l. — dati inventati · <span ${t("release-version")}>Versione ${RELEASE}</span></footer>
 </body>
 </html>`;
 }
@@ -94,7 +96,7 @@ export function dashboardPage(data, user) {
   let extra = "";
   if (role === "hr") {
     const active = activeEmployees(data).length;
-    cards = kpi("kpi-attivi", "Dipendenti attivi", active) + kpi("kpi-in-ferie-oggi", "In ferie oggi", onLeaveToday(data).length) +
+    cards = kpi("kpi-attivi", "Dipendenti attivi", has("VB03") ? data.dipendenti.length : active) + kpi("kpi-in-ferie-oggi", "In ferie oggi", onLeaveToday(data).length) +
       kpi("kpi-in-attesa", "Richieste in attesa", allPending(data).length) + kpi("kpi-costo-mensile", "Costo mensile del personale", formatMoney(monthlyCost(data)));
     extra = onLeaveList(onLeaveToday(data)) + `<section class="card"><h2>Paghe</h2>
 <button type="button" class="primary" ${t("payroll-run")} data-open-dialog="payroll-dialog">Elabora paghe di novembre</button>
@@ -142,7 +144,8 @@ export function employeesPage(data, user, url) {
   const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
   const requested = /^\d+$/.test(query.pagina || "") ? Number(query.pagina) : 1;
   const page = requested < 1 ? 1 : Math.min(requested, pages);
-  const shown = rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const offset = has("VB05") && page > 1 ? 1 : 0;
+  const shown = rows.slice((page - 1) * PAGE_SIZE + offset, page * PAGE_SIZE + offset);
   const showRal = role === "hr";
   const count = rows.length === 1 ? "1 dipendente" : `${rows.length} dipendenti`;
   const opt = (value, label) => ({ value, label });
@@ -268,7 +271,7 @@ export function departmentsPage(data) {
   let total = 0;
   const rows = data.reparti
     .map((r) => {
-      const count = activeEmployees(data).filter((e) => e.reparto === r.codice).length;
+      const count = activeEmployees(data).filter((e) => e.reparto === r.codice && !(has("VB16") && e.matricola === r.responsabile)).length;
       total += count;
       const manager = employee(data, r.responsabile);
       return `<tr ${t(`department-row-${r.codice}`)}><td><a href="/dipendenti?reparto=${r.codice}" ${t(`department-link-${r.codice}`)}>${esc(r.nome)}</a></td>
@@ -298,13 +301,13 @@ export function leavePage(data, user) {
     .join("");
   return `<h1>Ferie</h1>
 <section class="card"><h2>Riepilogo 2026</h2>${leaveBlock(data, user)}</section>
-<form class="card" data-api="/api/ferie" novalidate data-holidays="${HOLIDAYS.join(",")}"><h2>Nuova richiesta</h2>
+<form class="card" data-api="/api/ferie" novalidate data-holidays="${holidays().join(",")}"><h2>Nuova richiesta</h2>
 <div class="row">${field({ id: "leave-start", name: "inizio", label: "Dal", placeholder: "GG/MM/AAAA" })}${field({ id: "leave-end", name: "fine", label: "Al", placeholder: "GG/MM/AAAA" })}</div>
 <p class="preview" ${t("leave-days-preview")} hidden></p>
 <div class="field"><label for="leave-reason">Motivo (facoltativo)</label><textarea id="leave-reason" name="motivo" rows="2" ${t("leave-reason")}></textarea>${errorSlot("leave-reason")}</div>
 ${formError("leave-error")}
 <button type="submit" class="primary" ${t("leave-submit")}>Invia richiesta</button></form>
-<section class="card"><h2>Le mie richieste</h2><table class="grid" ${t("leave-list")}><thead><tr><th>Id</th><th>Periodo</th><th>Giorni</th><th>Stato</th><th></th></tr></thead><tbody>${rows}</tbody></table></section>`;
+<section class="card"><h2>${has("L2") ? "Storico richieste" : "Le mie richieste"}</h2><table class="grid" ${t("leave-list")}><thead><tr><th>Id</th><th>Periodo</th><th>Giorni</th><th>Stato</th><th></th></tr></thead><tbody>${rows}</tbody></table></section>`;
 }
 
 export function approvalsPage(data, user) {
@@ -324,7 +327,7 @@ export function approvalsPage(data, user) {
   const table = pending.length
     ? `<table class="grid"><thead><tr><th>Id</th><th>Richiedente</th><th>Periodo</th><th>Giorni</th><th>Disponibili</th><th>Inviata il</th><th></th></tr></thead><tbody>${rows}</tbody></table>`
     : `<p class="empty" ${t("approvals-empty")}>Nessuna richiesta da approvare.</p>`;
-  return `<h1>Richieste da approvare</h1>${table}`;
+  return `<h1>${has("L1") ? "Ferie da approvare" : "Richieste da approvare"}</h1>${table}`;
 }
 
 // ------------------------------------------------------------------ presenze

@@ -1,5 +1,9 @@
 // Flussi del sito sul gestore vero (stesso codice della funzione Netlify), con sessioni in memoria.
 import { test } from "node:test";
+import { setActiveForTests } from "../src/release.js";
+
+// I test verificano la specifica: su un branch di release i difetti si spengono.
+setActiveForTests([]);
 import assert from "node:assert/strict";
 import { handle } from "../src/handler.js";
 import { memoryStore } from "../src/memory-store.js";

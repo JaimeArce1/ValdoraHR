@@ -7,6 +7,7 @@
 // così due invii ravvicinati della stessa sessione non si sovrascrivono.
 import { randomUUID } from "node:crypto";
 import { initialData } from "./data.js";
+import { has } from "./release.js";
 import { canApprove, canEditEmployees, canSeeEmployees, roleOf } from "./access.js";
 import { runApi } from "./api.js";
 import { employee, isCeased } from "./domain.js";
@@ -51,8 +52,8 @@ function resolvePage(pathname) {
   const routes = {
     "/dashboard": { title: "Dashboard", render: ({ data, user }) => dashboardPage(data, user) },
     "/dipendenti": { title: "Dipendenti", allowed: ({ role }) => canSeeEmployees(role), render: ({ data, user, url }) => employeesPage(data, user, url) },
-    "/dipendenti/nuovo": { title: "Nuovo dipendente", active: "/dipendenti", allowed: ({ role }) => canEditEmployees(role), render: ({ data }) => employeeFormPage(data) },
-    "/reparti": { title: "Reparti", allowed: ({ role }) => canSeeEmployees(role), render: ({ data }) => departmentsPage(data) },
+    "/dipendenti/nuovo": { title: "Nuovo dipendente", active: "/dipendenti", allowed: ({ role }) => canEditEmployees(role) || (has("VB19") && role === "manager"), render: ({ data }) => employeeFormPage(data) },
+    "/reparti": { title: "Reparti", allowed: ({ role }) => canSeeEmployees(role) || has("VB08"), render: ({ data }) => departmentsPage(data) },
     "/organigramma": { title: "Organigramma", render: ({ data }) => orgChartPage(data) },
     "/ferie": { title: "Ferie", render: ({ data, user }) => leavePage(data, user) },
     "/ferie/approvazioni": { title: "Da approvare", allowed: ({ data, user }) => canApprove(data, user), render: ({ data, user }) => approvalsPage(data, user) },
@@ -187,6 +188,6 @@ export async function handle(request, sessions) {
   if (!page) return html(404, "Pagina non trovata", notFoundPage());
   const context = { data: state.data, user: state.user, role: roleOf(state.user), url };
   if (page.allowed && !page.allowed(context)) return html(403, "Accesso non consentito", forbiddenPage());
-  if (page.exists && !page.exists(context)) return html(404, "Pagina non trovata", notFoundPage());
+  if (page.exists && !page.exists(context)) return html(has("VB21") ? 200 : 404, "Pagina non trovata", notFoundPage());
   return html(200, page.title, page.render(context), page.active);
 }
